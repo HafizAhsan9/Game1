@@ -1,0 +1,573 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Hangman — Modern Edition</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Open+Sans:wght@400;600;700&family=Orbitron:wght@600;700&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --brand-gradient: linear-gradient(135deg, #00f5ff 0%, #00d4ff 40%, #0078ff 100%);
+      --brand-dark: #001f3f;
+      --brand-light: #00eaff;
+      --ink: #e0faff;
+      --muted: #8abacb;
+      --bg: #000814;
+      --card-bg: rgba(0, 245, 255, 0.04);
+      --glass: rgba(0,0,0,0.15);
+      --danger: #ff3860;
+      --success: #00ffb3;
+    }
+
+    *{ box-sizing: border-box; margin:0; padding:0 }
+    html,body{
+      height:100%;
+      font-family:"Orbitron", sans-serif;
+      background: var(--bg);
+      background-image: radial-gradient(circle at top left, #002b36, transparent),
+                        radial-gradient(circle at bottom right, #001f3f, transparent);
+      color:var(--ink);
+      overflow-x:hidden;
+    }
+
+    /* Particle canvas behind everything */
+    #particles{
+      position: fixed;
+      inset: 0;
+      z-index: 0;
+      width: 100vw;
+      height: 100vh;
+      display:block;
+    }
+
+    .page{
+      position: relative;
+      z-index: 1; /* above particles */
+      min-height:100vh;
+      display:flex;
+      align-items:center;
+      justify-content:center;
+      padding:36px 18px;
+    }
+    .container{
+      width:min(980px, 96%);
+      display:flex;
+      gap:40px;
+      align-items:flex-end;
+      justify-content:center;
+      background: var(--glass);
+      border-radius:18px;
+      padding:34px 28px;
+      box-shadow: 0 20px 50px rgba(0,255,255,0.15), inset 0 -4px 40px rgba(0,255,255,0.05);
+      backdrop-filter: blur(14px) saturate(150%);
+      position:relative;
+      overflow:hidden;
+      border: 1px solid rgba(0,255,255,0.08);
+    }
+
+    .hangman-box{ display:flex; flex-direction:column; gap:14px; align-items:center; min-width:340px; }
+    .hangman-title{
+      font-size:1.5rem;
+      text-transform:uppercase;
+      letter-spacing:.08em;
+      background:var(--brand-gradient);
+      -webkit-background-clip:text;
+      -webkit-text-fill-color:transparent;
+      text-shadow: 0 0 10px rgba(0,255,255,0.6);
+      animation: glowPulse 2s infinite alternate;
+    }
+    @keyframes glowPulse {
+      from { text-shadow: 0 0 8px #00eaff, 0 0 16px #00eaff; }
+      to { text-shadow: 0 0 18px #00eaff, 0 0 28px #00eaff; }
+    }
+
+    svg{ width:340px; height:auto; }
+    .part{ stroke:#e0faff; stroke-width:7; fill:none; stroke-linecap:round; transition: stroke-dashoffset 700ms cubic-bezier(.2,.8,.2,1), opacity 350ms ease; opacity:0; }
+    .base{ stroke: rgba(0,255,255,0.2); opacity:1 }
+
+    .game-box{ flex:1; display:flex; flex-direction:column; align-items:center; gap:12px; }
+    .word-display{ display:flex; gap:12px; list-style:none; padding:0; margin:10px 0 12px; min-height:86px; align-items:flex-end; justify-content:center; width:100%; }
+    .letter{
+      width:44px; border-bottom:3px solid rgba(0,255,255,0.18);
+      text-align:center; font-size:2.2rem; font-weight:800;
+      text-transform:uppercase; padding-bottom:8px;
+      transition: transform .35s cubic-bezier(.2,.9,.25,1), color .35s;
+      color: rgba(224,250,255,0.85);
+    }
+    .letter.revealed{
+      border-color: transparent;
+      transform: translateY(-14px) scale(1.06);
+      color: var(--success);
+      text-shadow: 0 0 10px var(--success), 0 0 20px var(--success);
+    }
+
+    .stats{ display:grid; grid-template-columns:1fr 1fr; gap:8px 12px; width:100%; margin-bottom:6px; }
+    .stat{ text-align:center; font-size:1rem; color: rgba(224,250,255,0.9); }
+    .stat b{ font-weight:800 }
+    .stat .danger{ color:var(--danger); }
+    .stat .ok{ color:var(--brand-light); }
+
+    .keyboard{
+      display:flex; gap:8px; flex-wrap:wrap; justify-content:center; margin-top:14px; width:100%;
+    }
+    .keyboard button{
+      background: linear-gradient(180deg, rgba(0,255,255,0.08), rgba(0,255,255,0.02));
+      border:1px solid rgba(0,255,255,0.15);
+      color:var(--ink);
+      border-radius:8px; padding:10px 6px; cursor:pointer; font-weight:800;
+      text-transform:uppercase; width:calc(100%/9 - 8px);
+      box-shadow: 0 0 10px rgba(0,255,255,0.2);
+      transition: transform .14s ease, box-shadow .14s ease, background .14s ease;
+    }
+    .keyboard button:hover{
+      transform: translateY(-3px) scale(1.05);
+      box-shadow: 0 0 12px rgba(0,255,255,0.6);
+    }
+    .keyboard button:disabled{
+      opacity:.35; cursor:not-allowed; transform:none; box-shadow:none
+    }
+
+    .toolbar{ margin-top:12px; display:flex; gap:10px; justify-content:center; }
+    .toolbar button{
+      background: linear-gradient(90deg, rgba(0,255,255,0.06), rgba(0,255,255,0.02));
+      border:1px solid rgba(0,255,255,0.15);
+      padding:10px 14px; border-radius:12px;
+      font-weight:700; cursor:pointer; color:var(--ink);
+      transition: transform .12s ease;
+    }
+    .toolbar button:hover{ transform: translateY(-3px); box-shadow: 0 0 12px rgba(0,255,255,0.5); }
+
+    .game-modal{
+      position:fixed; inset:0; display:none; place-items:center;
+      background: rgba(0, 8, 20, 0.85);
+      z-index:100; padding:20px;
+    }
+    .game-modal.active{ display:grid }
+    .modal-card{
+      width:min(560px, 96%);
+      background: rgba(0,255,255,0.04);
+      border-radius:14px; padding:26px 22px;
+      text-align:center;
+      box-shadow: 0 0 25px rgba(0,255,255,0.2);
+      border:1px solid rgba(0,255,255,0.08);
+    }
+    .modal-card h2{ font-size:1.6rem; margin:6px 0 6px; color:var(--brand-light); }
+    .modal-card p{ color:var(--muted); margin:0 0 12px }
+    .modal-card .word{
+      display:inline-block; background: rgba(0,255,255,0.08);
+      color:var(--ink); font-weight:900; padding:8px 12px;
+      border-radius:8px; letter-spacing:.06em
+    }
+
+    .modal-actions{ display:flex; justify-content:center; gap:12px; margin-top:14px }
+    .btn{ border:none; cursor:pointer; font-weight:800; padding:10px 14px; border-radius:10px }
+    .btn.primary{
+      background: var(--brand-gradient);
+      color:#fff; box-shadow: 0 0 10px rgba(0,255,255,0.6);
+    }
+    .btn.secondary{
+      background: transparent; border:1px solid rgba(0,255,255,0.15); color:var(--ink)
+    }
+
+    .gif{ width:120px; height:120px; object-fit:contain; display:block; margin:0 auto 6px; filter: drop-shadow(0 8px 26px rgba(0,255,255,0.4)) }
+
+    @media (max-width: 860px){
+      .container{ flex-direction:column; align-items:center; gap:20px; padding:22px; }
+      .hangman-box{ min-width:unset }
+      .keyboard button{ width: calc(100%/7 - 8px); }
+      .letter{ width:36px; font-size:1.9rem }
+    }
+  </style>
+</head>
+<body>
+  <!-- Particle Background -->
+  <canvas id="particles" aria-hidden="true"></canvas>
+
+  <!-- Result Modal -->
+  <div class="game-modal" id="gameModal" aria-hidden="true">
+    <div class="modal-card" role="dialog" aria-modal="true">
+      <img class="gif" id="resultGif" src="" alt="Result GIF" style="display:none">
+      <h2 id="resultTitle">You Win!</h2>
+      <p id="resultMsg">The word was <span class="word" id="finalWord"></span></p>
+      <div class="modal-actions">
+        <button class="btn secondary" onclick="shareWord()">Share</button>
+        <button class="btn primary" onclick="startGame()">Play Again</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="page">
+    <div class="container">
+      <!-- LEFT: Hangman SVG -->
+      <div class="hangman-box">
+        <svg viewBox="0 0 300 300" aria-label="Hangman">
+          <!-- base -->
+          <line class="base part" x1="20"  y1="280" x2="280" y2="280"/>
+          <line class="base part" x1="60"  y1="280" x2="60"  y2="40"/>
+          <line class="base part" x1="60"  y1="40"  x2="200" y2="40"/>
+          <line class="base part" x1="200" y1="40"  x2="200" y2="75"/>
+
+          <!-- body parts (start hidden) -->
+          <circle id="p-head"   class="part" cx="200" cy="100" r="25"/>
+          <line   id="p-body"   class="part" x1="200" y1="125" x2="200" y2="185"/>
+          <line   id="p-arm-l"  class="part" x1="200" y1="145" x2="170" y2="165"/>
+          <line   id="p-arm-r"  class="part" x1="200" y1="145" x2="230" y2="165"/>
+          <line   id="p-leg-l"  class="part" x1="200" y1="185" x2="175" y2="220"/>
+          <line   id="p-leg-r"  class="part" x1="200" y1="185" x2="225" y2="220"/>
+        </svg>
+        <div class="hangman-title">Hangman — Modern</div>
+      </div>
+
+      <!-- RIGHT: Game UI -->
+      <div class="game-box">
+        <ul class="word-display" id="wordDisplay"></ul>
+
+        <div class="stats">
+          <div class="stat">Hint: <b id="hintText" class="ok">—</b></div>
+          <div class="stat">Incorrect guesses: <b id="missText" class="danger">0/6</b></div>
+        </div>
+
+        <div class="keyboard" id="keyboard"></div>
+
+        <div class="toolbar">
+          <pre>  <button onclick="startGame()">🔁 New Word</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // ---------- Word Bank (50 General Knowledge) ----------
+    const WORDS = [
+      { word: "pakistan", hint: "Country founded in 1947" },
+      { word: "oxygen", hint: "Gas essential for breathing" },
+      { word: "amazon", hint: "Largest rainforest in the world" },
+      { word: "einstein", hint: "Developed the theory of relativity" },
+      { word: "venus", hint: "Second planet from the Sun" },
+      { word: "shakespeare", hint: "Famous English playwright" },
+      { word: "pyramid", hint: "Ancient Egyptian stone structure" },
+      { word: "titanic", hint: "Ship that sank in 1912" },
+      { word: "chess", hint: "Board game with kings and queens" },
+      { word: "democracy", hint: "Government by the people" },
+      { word: "gravity", hint: "Force that pulls objects together" },
+      { word: "photosynthesis", hint: "Plants make food using sunlight" },
+      { word: "internet", hint: "Global network connecting computers" },
+      { word: "bacteria", hint: "Single-celled microorganisms" },
+      { word: "volcano", hint: "Mountain that can erupt lava" },
+      { word: "glacier", hint: "Slow-moving mass of ice" },
+      { word: "sahara", hint: "World's largest hot desert" },
+      { word: "atlantic", hint: "Ocean between the Americas and Europe/Africa" },
+      { word: "pacific", hint: "Largest ocean on Earth" },
+      { word: "nile", hint: "River flowing through northeastern Africa" },
+      { word: "everest", hint: "Tallest mountain above sea level" },
+      { word: "antarctica", hint: "Coldest continent" },
+      { word: "olympics", hint: "International multi-sport event" },
+      { word: "dinosaur", hint: "Prehistoric reptiles" },
+      { word: "smartphone", hint: "Handheld device with apps and internet" },
+      { word: "microscope", hint: "Instrument to see tiny objects" },
+      { word: "telescope", hint: "Instrument to view distant objects in space" },
+      { word: "electricity", hint: "Powers lights and machines" },
+      { word: "magnetism", hint: "Force between magnets" },
+      { word: "rainbow", hint: "Arc of colors in the sky" },
+      { word: "eclipse", hint: "When one celestial body blocks another" },
+      { word: "galaxy", hint: "System of stars, gas, and dust" },
+      { word: "milkyway", hint: "Our home galaxy" },
+      { word: "jupiter", hint: "Largest planet in the Solar System" },
+      { word: "saturn", hint: "Planet known for its rings" },
+      { word: "neuron", hint: "Nerve cell in the brain" },
+      { word: "vaccine", hint: "Helps the body build immunity" },
+      { word: "antibiotic", hint: "Medicine that fights bacterial infections" },
+      { word: "earthquake", hint: "Sudden shaking of the ground" },
+      { word: "tsunami", hint: "Large ocean wave caused by disturbances" },
+      { word: "hurricane", hint: "Powerful tropical storm" },
+      { word: "parliament", hint: "Legislative body in many countries" },
+      { word: "currency", hint: "Money used in a country" },
+      { word: "compass", hint: "Tool that shows direction" },
+      { word: "algebra", hint: "Branch of mathematics using symbols" },
+      { word: "geometry", hint: "Math about shapes and space" },
+      { word: "calendar", hint: "System for organizing days" },
+      { word: "culture", hint: "Beliefs and customs of a group" },
+      { word: "language", hint: "System of communication" },
+      { word: "museum", hint: "Place where historical objects are displayed" }
+    ];
+
+    // ---------- State ----------
+    const maxWrong = 6;
+    let secret = "";
+    let hint = "";
+    let guessed = new Set();
+    let wrong = 0;
+    let revealed = []; // array of chars or ''
+
+    const els = {
+      wordDisplay: document.getElementById("wordDisplay"),
+      keyboard: document.getElementById("keyboard"),
+      missText: document.getElementById("missText"),
+      hintText: document.getElementById("hintText"),
+      modal: document.getElementById("gameModal"),
+      resultTitle: document.getElementById("resultTitle"),
+      resultMsg: document.getElementById("resultMsg"),
+      finalWord: document.getElementById("finalWord"),
+      resultGif: document.getElementById("resultGif"),
+      parts: [
+        document.getElementById("p-head"),
+        document.getElementById("p-body"),
+        document.getElementById("p-arm-l"),
+        document.getElementById("p-arm-r"),
+        document.getElementById("p-leg-l"),
+        document.getElementById("p-leg-r"),
+      ],
+    };
+
+    // store each part's length for stroke-dash animation
+    const partLengths = new Map();
+
+    // ---------- Helpers ----------
+    function pickRandom(){
+      const item = WORDS[Math.floor(Math.random()*WORDS.length)];
+      return { word: item.word.toLowerCase(), hint: item.hint };
+    }
+
+    function renderWord(){
+      els.wordDisplay.innerHTML = "";
+      [...secret].forEach((ch, i) => {
+        const li = document.createElement("li");
+        li.className = "letter" + (revealed[i] ? " revealed" : "");
+        li.textContent = revealed[i] ? ch.toUpperCase() : "";
+        els.wordDisplay.appendChild(li);
+      });
+    }
+
+    function renderMiss(){
+      els.missText.textContent = `${wrong}/${maxWrong}`;
+    }
+
+    // animate draw using stroke-dasharray/offset
+    function setPartVisibility(idx, show){
+      const part = els.parts[idx];
+      if(!part) return;
+
+      // ensure length cached
+      if(!partLengths.has(part.id)){
+        try{
+          const len = part.getTotalLength();
+          partLengths.set(part.id, len);
+          part.style.strokeDasharray = len;
+          part.style.strokeDashoffset = len;
+          part.style.opacity = 0;
+        } catch(e){
+          // fallback
+          part.style.opacity = show ? 1 : 0;
+          return;
+        }
+      }
+
+      const len = partLengths.get(part.id);
+      if(show){
+        part.style.transition = 'stroke-dashoffset 700ms cubic-bezier(.2,.8,.2,1), opacity 300ms ease';
+        part.style.strokeDashoffset = len;
+        part.style.opacity = 1;
+        void part.getBoundingClientRect();
+        requestAnimationFrame(()=> part.style.strokeDashoffset = 0);
+      } else {
+        part.style.transition = 'stroke-dashoffset 500ms ease, opacity 250ms ease';
+        part.style.strokeDashoffset = len;
+        part.style.opacity = 0;
+      }
+    }
+
+    function showModal(win){
+      els.resultTitle.textContent = win ? "You Win! 🎉" : "You Lost 😢";
+      els.finalWord.textContent = secret.toUpperCase();
+      els.resultGif.src = '';
+      els.resultGif.style.display = 'none';
+      els.modal.classList.add("active");
+      els.modal.setAttribute("aria-hidden","false");
+    }
+
+    function hideModal(){
+      els.modal.classList.remove("active");
+      els.modal.setAttribute("aria-hidden","true");
+    }
+
+    function buildKeyboard(){
+      const letters = "abcdefghijklmnopqrstuvwxyz".split("");
+      els.keyboard.innerHTML = "";
+      letters.forEach(l => {
+        const btn = document.createElement("button");
+        btn.textContent = l;
+        btn.setAttribute("data-key", l);
+        btn.addEventListener("click", () => handleGuess(l, btn));
+        els.keyboard.appendChild(btn);
+      });
+
+      // allow physical keyboard
+      window.onkeydown = (e) => {
+        const k = e.key.toLowerCase();
+        if(k.length === 1 && k >= 'a' && k <= 'z'){
+          const btn = els.keyboard.querySelector(`button[data-key="${k}"]`);
+          if(btn && !btn.disabled) handleGuess(k, btn);
+        }
+      };
+    }
+
+    function handleGuess(letter, btn){
+      btn && (btn.disabled = true);
+      if(guessed.has(letter)) return;
+
+      guessed.add(letter);
+      if(secret.includes(letter)){
+        [...secret].forEach((ch, i) => { if(ch === letter) revealed[i] = ch; });
+        renderWord();
+
+        if(revealed.every(Boolean)){
+          setTimeout(() => showModal(true), 350);
+        }
+      } else {
+        wrong++;
+        renderMiss();
+        setPartVisibility(wrong-1, true);
+
+        if(wrong >= maxWrong){
+          revealed = [...secret];
+          renderWord();
+          setTimeout(() => showModal(false), 450);
+        }
+      }
+    }
+
+    function revealOne(){
+      const indices = [];
+      [...secret].forEach((ch,i) => { if(!revealed[i]) indices.push(i); });
+      if(!indices.length) return;
+      const i = indices[Math.floor(Math.random()*indices.length)];
+      const ch = secret[i];
+      const btn = els.keyboard.querySelector(`button[data-key="${ch}"]`);
+      if(btn) btn.disabled = true;
+      handleGuess(ch, btn || null);
+    }
+
+    // ---------- Public actions ----------
+    function startGame(){
+      hideModal();
+      guessed = new Set();
+      wrong = 0;
+      els.parts.forEach((p, idx) => setPartVisibility(idx, false));
+      const pick = pickRandom();
+      secret = pick.word;
+      hint = pick.hint;
+      revealed = new Array(secret.length).fill("");
+      els.hintText.textContent = hint;
+      renderWord();
+      renderMiss();
+      buildKeyboard();
+    }
+
+    function shareWord(){
+      const txt = `I just played Hangman! The word was "${secret.toUpperCase()}".`;
+      if(navigator.share){
+        navigator.share({ title:"Hangman", text:txt });
+      } else if(navigator.clipboard){
+        navigator.clipboard.writeText(txt).then(()=> alert('Copied to clipboard!'));
+      } else {
+        prompt('Copy this text', txt);
+      }
+    }
+
+    // expose for buttons
+    window.startGame = startGame;
+    window.revealOne = revealOne;
+    window.shareWord = shareWord;
+
+    // init
+    startGame();
+
+    // ---------- Particles (lightweight canvas) ----------
+    (function(){
+      const canvas = document.getElementById('particles');
+      const ctx = canvas.getContext('2d');
+      let W, H, dots, RAF, density;
+
+      function resize(){
+        W = canvas.width = window.innerWidth * devicePixelRatio;
+        H = canvas.height = window.innerHeight * devicePixelRatio;
+        canvas.style.width = window.innerWidth + 'px';
+        canvas.style.height = window.innerHeight + 'px';
+        density = Math.min(120, Math.floor((W*H)/(14000*devicePixelRatio)));
+        init();
+      }
+
+      function init(){
+        dots = new Array(density).fill(0).map(()=>({
+          x: Math.random()*W,
+          y: Math.random()*H,
+          r: 1 + Math.random()*2*devicePixelRatio,
+          vx: (Math.random()*0.6 - 0.3) * devicePixelRatio,
+          vy: (Math.random()*0.6 - 0.3) * devicePixelRatio,
+          a: 0.35 + Math.random()*0.35
+        }));
+      }
+
+      function step(){
+        ctx.clearRect(0,0,W,H);
+        for(const d of dots){
+          d.x += d.vx; d.y += d.vy;
+          if(d.x < 0 || d.x > W) d.vx *= -1;
+          if(d.y < 0 || d.y > H) d.vy *= -1;
+          ctx.globalAlpha = d.a;
+          ctx.beginPath();
+          ctx.arc(d.x, d.y, d.r, 0, Math.PI*2);
+          ctx.fillStyle = '#00eaff';
+          ctx.shadowColor = '#00eaff';
+          ctx.shadowBlur = 14*devicePixelRatio;
+          ctx.fill();
+          ctx.shadowBlur = 0;
+        }
+        RAF = requestAnimationFrame(step);
+      }
+
+      window.addEventListener('resize', resize);
+      resize();
+      step();
+    })();
+
+    // ---------- Restrictions & Shortcuts ----------
+    let restrictionsEnabled = true;
+
+    // Disable Right Click
+    document.addEventListener("contextmenu", e => {
+      if (restrictionsEnabled) e.preventDefault();
+    });
+
+    // Disable DevTools keys
+    document.addEventListener("keydown", e => {
+      if (restrictionsEnabled) {
+        if (
+          e.key === "F12" ||
+          (e.ctrlKey && e.shiftKey && (e.key === "I" || e.key === "C")) ||
+          (e.ctrlKey && (e.key.toLowerCase() === "u")) ||
+          (e.ctrlKey && (e.key.toLowerCase() === "s"))
+        ) {
+          e.preventDefault();
+          e.stopPropagation();
+          return false;
+        }
+      }
+
+      // Secret Shortcut → Ctrl + Alt + O to disable restrictions
+      if (e.ctrlKey && e.altKey && e.key.toLowerCase() === "o") {
+        restrictionsEnabled = false;
+        alert("🔓 Restrictions Disabled!");
+      }
+
+      // Shortcut → Ctrl + Alt + P to re-enable restrictions
+      if (e.ctrlKey && e.altKey && e.key.toLowerCase() === "p") {
+        restrictionsEnabled = true;
+        alert("🔒 Restrictions Enabled!");
+      }
+    });
+  </script>
+</body>
+</html>
